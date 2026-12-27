@@ -3,7 +3,24 @@
   function jobMatches(j){const text=[j.name,j.quoteId,j.notes,j.value].join(' ').toLowerCase();return text.includes(jobSearchTerm)&&(jobFilter==='all'||(j.stage||'planned')===jobFilter);}
   const services={apv:['Kitchen fitting','Kitchen worktops','Internal doors','Fire doors','Skirting and architraves','Laminate flooring','Bespoke wardrobes','Shelving','Decking','Fencing','Staircase repairs','General carpentry'],mds:['General handyman work','Property maintenance','Furniture assembly','TV mounting','Shelving','Painting and decorating','Silicone resealing','Tiling repairs','Minor plumbing','Fence repairs','Garden maintenance','End-of-tenancy repairs']};const candidates=[['Northamptonshire Construction Hub','https://www.facebook.com/groups/1847901848759093/about/','Trades adverts mentioned; check current rules'],['Wellingborough Community','https://www.facebook.com/groups/WellingboroughCommunity/','Unverified'],['Daventry Notice Board','https://www.facebook.com/groups/daventrynoticeboard/','Unverified'],['Towcester Community Group','https://www.facebook.com/groups/thetowcestercommunitygroup/','Unverified'],['Corby Business Advertising','https://www.facebook.com/groups/349742825098107/','Unverified']];const node=(t,txt)=>{const n=document.createElement(t);n.textContent=txt;return n},money=n=>'£'+Number(n||0).toFixed(2),save=()=>{try{localStorage.setItem(key,JSON.stringify(db))}catch(e){alert('Local storage full. Export a backup.')}};function row(parent,title,sub){const d=node('div','');d.className='row';d.append(node('strong',title),node('p',sub));parent.append(d);return d}function render(){const d=db[biz];$('#activebusiness').textContent=biz==='apv'?'· APV Carpentry':'· MDSynergy Handyman';$('#service').replaceChildren(...services[biz].map(x=>node('option',x)));const a=$('#ads');a.replaceChildren();if(!d.ads.length)a.append(node('p','No adverts yet.'));d.ads.forEach((x,i)=>{const r=row(a,x.service+' · '+x.area,x.channel+' · '+(x.when||'Unscheduled')+' · '+x.status);if(x.photo){const im=document.createElement('img');im.src=x.photo;im.alt='Saved advert photograph';im.style.cssText='display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin:10px 0';r.append(im)}const details=node('details','');details.append(node('summary','Read advert'),node('p',x.caption));r.append(details);const b=node('button',x.status==='Draft'?'Approve advert':'Return to draft');b.onclick=()=>{x.status=x.status==='Draft'?'Approved':'Draft';x.pendingStatus=true;save();render();syncAdvertStatus(x)};r.append(b)});const j=$('#jobslist');j.replaceChildren();d.jobs.filter(x=>jobMatches(x)).forEach(x=>{const extra=(x.expenses||[]).reduce((sum,e)=>sum+Number(e.amount||0),0);const total=Number(x.cost||0)+extra;const r=row(j,x.name,'Value '+money(x.value)+' · Base costs '+money(x.cost)+' · Itemised expenses '+money(extra)+' · Total costs '+money(total)+' · Estimated difference '+money(x.value-total));const stageSelect=node('select','');stageSelect.setAttribute('aria-label','Job stage');
   for(const stage of ['planned','in_progress','on_hold','completed','cancelled']){const opt=node('option',stage.replaceAll('_',' '));opt.value=stage;stageSelect.append(opt);}
-  stageSelect.value=x.stage||'planned';stageSelect.onchange=()=>{x.stage=stageSelect.value;x.stagePending=true;save();pushStage(biz,x);};r.append(stageSelect);
+  stageSelect.value=x.stage||'planned';stageSelect.onchange=()=>{x.stage=stageSelect.value;x.stagePending=true;save();pushStage(biz,x).then(()=>{if(x.stage==='completed')generateInvoice(biz,x);});};r.append(stageSelect);
+  const quote=db[biz].quotes.find(q=>q.id===x.quoteId||x.name?.startsWith(q.id+' · '));
+  if(quote){const b=node('button','View original quote PDF');b.type='button';b.onclick=()=>quotePDF(quote,biz,false);r.append(b);}
+  const extras=node('details','');extras.append(node('summary','Extra work & variations'));
+  const variationList=node('div','');extras.append(variationList);
+  const desc=document.createElement('input');desc.placeholder='Extra work description';desc.maxLength=250;
+  const price=document.createElement('input');price.type='number';price.min='0';price.step='0.01';price.placeholder='Price (£)';
+  const add=node('button','+ Add extra');add.type='button';add.onclick=()=>addVariation(biz,x,desc,price);
+  extras.append(desc,price,add);r.append(extras);
+  function showVariations(){variationList.replaceChildren();let approved=0;
+    for(const v of x.variations||[]){if(v.status==='approved')approved+=Number(v.amount||0);
+      const vr=row(variationList,v.description,money(v.amount)+' · '+v.status);
+      if(v.status==='pending'){for(const status of ['approved','rejected']){const b=node('button',status==='approved'?'Approve extra':'Reject extra');b.type='button';b.onclick=()=>setVariationStatus(biz,x,v,status);vr.append(b);}}
+    }
+    variationList.prepend(node('p','Approved extras: '+money(approved)+' · Revised value: '+money(Number(x.value||0)+approved)));
+  }
+  showVariations();
+  const invoice=(x.invoice||null);if(invoice){const b=node('button','View draft invoice');b.type='button';b.onclick=()=>invoicePDF(invoice,biz);r.append(b);}
   const gallery=node('details','');gallery.className='receipt-gallery';
 const expenses=[...(x.expenses||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 const receipts=expenses.filter(e=>e.receiptPath);
@@ -216,6 +233,62 @@ async function signedUser(client){const {data,error}=await client.auth.getUser()
         for(const business of ['apv','mds'])for(const job of db[business].jobs)if(job.stagePending)await pushStage(business,job);
       }catch(err){jobStatus('Job stages not synced: '+err.message);}
     }
+    async function addVariation(business,job,desc,price){
+      const amount=Number(price.value),description=desc.value.trim();
+      if(!description||!price.value||!Number.isFinite(amount)||amount<0){alert('Enter an extra work description and valid price.');return;}
+      const variation={id:crypto.randomUUID(),description,amount,status:'pending'};
+      job.variations ||= [];job.variations.push(variation);save();render();
+      await syncVariation(business,job,variation);
+    }
+    async function syncVariation(business,job,v){
+      try{const client=await getCloud(),user=await signedUser(client);
+        const {error}=await client.from('job_variations').upsert({id:v.id,job_id:job.cloudId,owner_id:user.id,business,description:v.description,amount:v.amount,status:v.status},{onConflict:'id'});
+        if(error)throw error;v.pending=false;save();jobStatus('Extra work synced.');
+      }catch(err){v.pending=true;save();jobStatus('Extra work pending sync: '+err.message);}
+    }
+    async function setVariationStatus(business,job,v,status){
+      if(!confirm('Mark this extra as '+status+'? Only record customer-approved extras as approved.'))return;
+      v.status=status;v.pending=true;save();render();await syncVariation(business,job,v);
+    }
+    async function pullVariationsAndInvoices(){
+      try{const client=await getCloud(),user=await signedUser(client);
+        const {data:variations,error:ve}=await client.from('job_variations').select('id,job_id,business,description,amount,status').eq('owner_id',user.id);if(ve)throw ve;
+        for(const r of variations||[]){const job=db[r.business]?.jobs.find(j=>j.cloudId===r.job_id);if(!job)continue;
+          job.variations ||= [];const local=job.variations.find(v=>v.id===r.id);
+          if(local){if(!local.pending)Object.assign(local,{description:r.description,amount:Number(r.amount),status:r.status});}
+          else job.variations.push({id:r.id,description:r.description,amount:Number(r.amount),status:r.status,pending:false});
+        }
+        const {data:invoices,error:ie}=await client.from('job_invoices').select('job_id,business,invoice_number,invoice_data,status').eq('owner_id',user.id);if(ie)throw ie;
+        for(const r of invoices||[]){const job=db[r.business]?.jobs.find(j=>j.cloudId===r.job_id);if(job)job.invoice={...r.invoice_data,number:r.invoice_number,status:r.status};}
+        save();render();
+        for(const business of ['apv','mds'])for(const job of db[business].jobs){
+          for(const v of job.variations||[])if(v.pending)await syncVariation(business,job,v);
+          if(job.stage==='completed'&&!job.invoice)await generateInvoice(business,job);
+        }
+      }catch(err){jobStatus('Extras/invoices sync unavailable: '+err.message);}
+    }
+    async function generateInvoice(business,job){
+      if(job.invoice||job.invoiceBusy||job.stage!=='completed')return;
+      job.invoiceBusy=true;
+      try{const client=await getCloud(),user=await signedUser(client);
+        // Refresh approved extras before calculating the final invoice.
+        const {data:extras,error:exErr}=await client.from('job_variations').select('id,description,amount,status').eq('owner_id',user.id).eq('job_id',job.cloudId);if(exErr)throw exErr;
+        if((job.variations||[]).some(v=>v.pending))throw Error('Unsynchronised extras. Retry when online.');
+        const quote=db[business].quotes.find(q=>q.id===job.quoteId||job.name?.startsWith(q.id+' · '));
+        if(!quote)throw Error('Original quotation not found.');
+        const approved=(extras||[]).filter(v=>v.status==='approved');
+        const originalTotal=Number(quote.total||0),extraTotal=approved.reduce((a,v)=>a+Number(v.amount),0);
+        const details={quoteId:quote.id,customer:quote.customer,address:quote.address,items:[...(quote.items||[]).map(i=>({description:i.label,amount:Number(i.price)*Number(i.qty||1)})),...approved.map(v=>({description:v.description,amount:Number(v.amount)}))],total:Math.round((originalTotal+extraTotal)*100)/100,originalTotal,extraTotal,paymentTerms:quote.paymentTerms};
+        const {data,error}=await client.from('job_invoices').upsert({job_id:job.cloudId,owner_id:user.id,business,invoice_number:'',invoice_data:details,status:'draft'},{onConflict:'job_id',ignoreDuplicates:true}).select('invoice_number,invoice_data,status').maybeSingle();
+        if(error)throw error;
+        let invoice=data;if(!invoice){const existing=await client.from('job_invoices').select('invoice_number,invoice_data,status').eq('job_id',job.cloudId).single();if(existing.error)throw existing.error;invoice=existing.data;}
+        job.invoice={...invoice.invoice_data,number:invoice.invoice_number,status:invoice.status};save();render();jobStatus('Draft invoice '+invoice.invoice_number+' saved to cloud.');
+      }catch(err){jobStatus('Invoice pending: '+err.message);}finally{job.invoiceBusy=false;}
+    }
+    async function invoicePDF(inv,business){
+      const q={id:inv.number,customer:inv.customer,address:inv.address,customerEmail:'',customerPhone:'',work:'Final invoice for quotation '+inv.quoteId,items:inv.items.map(i=>({label:i.description,price:i.amount,qty:1})),discount:0,vatRate:0,paymentTerms:inv.paymentTerms,terms:'Draft invoice. Please review before sending.',createdAt:new Date().toISOString().slice(0,10)};
+      await quotePDF(q,business,false);
+    }
 // Cloud jobs: new jobs use the same UUID locally and in Supabase.
   const jobsNotice=document.createElement('p');jobsNotice.id='jobscloudstatus';jobsNotice.className='muted';jobsNotice.setAttribute('role','status');jobsNotice.textContent='Cloud jobs: waiting for account check.';
   $('#jobs').append(jobsNotice);
@@ -422,5 +495,5 @@ $('#cloudpull').onclick=async()=>{
   addSearchPanel('jobs','#jobslist','Search job, customer or reference', [['all','All stages'],['planned','Planned'],['in_progress','In progress'],['on_hold','On hold'],['completed','Completed'],['cancelled','Cancelled']],v=>jobSearchTerm=v,v=>jobFilter=v);
   window.addEventListener('online',()=>{pullJobs().then(pullStages).then(pullQuotes);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullJobs().then(pullStages).then(pullQuotes);});
-render();setTimeout(async()=>{try{const client=await getCloud();await signedUser(client);autoMode=true;$('#cloudpull').click();await pullJobs();await pullStages();await pullQuotes();await pullExpenses()}catch(e){cloudStatus('Automatic download waiting for sign-in. Refresh after signing in.')}},2500)})();
+render();setTimeout(async()=>{try{const client=await getCloud();await signedUser(client);autoMode=true;$('#cloudpull').click();await pullJobs();await pullStages();await pullQuotes();await pullVariationsAndInvoices();await pullExpenses()}catch(e){cloudStatus('Automatic download waiting for sign-in. Refresh after signing in.')}},2500)})();
  
