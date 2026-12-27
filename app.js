@@ -11,7 +11,48 @@ let cloudClient;
 async function getCloud(){if(cloudClient)return cloudClient;const c=await import('./supabase-config.js');const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2');cloudClient=createClient(c.SUPABASE_URL,c.SUPABASE_PUBLISHABLE_KEY);return cloudClient}
 function imageBlob(data){const [meta,encoded]=data.split(',');const type=/data:([^;]+)/.exec(meta)?.[1]||'image/jpeg';const bytes=atob(encoded);const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);return new Blob([arr],{type})}
 async function signedUser(client){const {data,error}=await client.auth.getUser();if(error||!data.user)throw Error('Please sign in to the test app first.');return data.user}
-$('#cloudpush').onclick=async()=>{if(!confirm('Upload local marketing adverts to Supabase? This does not delete local data.'))return;$('#cloudpush').disabled=true;try{cloudStatus('Uploading adverts…');const client=await getCloud(),user=await signedUser(client);let count=0;for(const business of ['apv','mds'])for(const a of db[business].ads){let path=null;if(a.photo){const blob=imageBlob(a.photo);path=`${user.id}/${business}/${crypto.randomUUID()}.jpg`;const {error}=await client.storage.from('advert-photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error}
-const row={owner_id:user.id,business,service:a.service,target_area:a.area,radius_miles:30,advert_text:a.caption,design_style:'Premium',destination:a.channel,photo_path:path,status:a.status==='Approved'?'approved':'draft',scheduled_at:a.when?new Date(a.when).toISOString():null};const {error}=await client.from('marketing_campaigns').insert(row);if(error)throw error;count++}cloudStatus(`Uploaded ${count} adverts. Repeating upload creates duplicates; do not press again.`)}catch(e){cloudStatus('Upload stopped: '+e.message+' Some earlier items may have uploaded.')}finally{$('#cloudpush').disabled=false}};
-$('#cloudpull').onclick=async()=>{if(!confirm('Download cloud adverts? They will be added to your local records; duplicates are possible.'))return;$('#cloudpull').disabled=true;try{cloudStatus('Downloading…');const client=await getCloud();await signedUser(client);const {data,error}=await client.from('marketing_campaigns').select('*').order('created_at',{ascending:true});if(error)throw error;let count=0;for(const a of data){if(!['apv','mds'].includes(a.business))continue;let photo='';if(a.photo_path){const {data:file,error:fe}=await client.storage.from('advert-photos').download(a.photo_path);if(fe)throw fe;photo=await new Promise((res,rej)=>{const reader=new FileReader();reader.onload=()=>res(reader.result);reader.onerror=rej;reader.readAsDataURL(file)})}db[a.business].ads.push({service:a.service,area:a.target_area,channel:a.destination,when:a.scheduled_at||'',caption:a.advert_text,photo,status:a.status==='approved'?'Approved':'Draft'});count++}save();render();cloudStatus(`Downloaded ${count} adverts into local records.`)}catch(e){cloudStatus('Download stopped: '+e.message)}finally{$('#cloudpull').disabled=false}};
+// Stable identifiers are stored locally; legacy cloud rows are linked by their content.
+const advertKey=(business,a)=>JSON.stringify([business,a.service||'',a.area||a.target_area||'',a.caption??a.advert_text??'',a.channel??a.destination??'',a.when??a.scheduled_at??''].map(v=>String(v)));
+const remoteKey=r=>advertKey(r.business,{...r,when:r.scheduled_at||''});
+async function cloudRows(client){const {data,error}=await client.from('marketing_campaigns').select('*').order('created_at',{ascending:true});if(error)throw error;return data||[]}
+$('#cloudpush').onclick=async()=>{
+ if(!confirm('Upload new adverts only? Existing cloud adverts will be skipped.'))return;
+ $('#cloudpush').disabled=true;
+ try{
+  cloudStatus('Checking cloud adverts…');const client=await getCloud(),user=await signedUser(client);
+  const remote=await cloudRows(client);let uploaded=0,skipped=0;
+  for(const business of ['apv','mds'])for(const ad of db[business].ads){
+   const existing=remote.find(r=>r.owner_id===user.id && (ad.cloudId===r.id || (ad.clientId && r.client_id===ad.clientId) || (!ad.cloudId && remoteKey(r)===advertKey(business,ad))));
+   if(existing){ad.cloudId=existing.id;ad.clientId=existing.client_id||ad.clientId||crypto.randomUUID();
+    if(!existing.client_id){const {error}=await client.from('marketing_campaigns').update({client_id:ad.clientId}).eq('id',existing.id).eq('owner_id',user.id);if(error)throw error;existing.client_id=ad.clientId}
+    save();skipped++;continue;
+   }
+   ad.clientId ||= crypto.randomUUID();save();
+   let path=null;
+   if(ad.photo){const blob=imageBlob(ad.photo);path=`${user.id}/${business}/${ad.clientId}.jpg`;
+    const {error}=await client.storage.from('advert-photos').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+    if(error && !String(error.message).toLowerCase().includes('already exists'))throw error;
+   }
+   const row={client_id:ad.clientId,owner_id:user.id,business,service:ad.service,target_area:ad.area,radius_miles:30,advert_text:ad.caption,design_style:'Premium',destination:ad.channel,photo_path:path,status:ad.status==='Approved'?'approved':'draft',scheduled_at:ad.when?new Date(ad.when).toISOString():null};
+   const {data,error}=await client.from('marketing_campaigns').insert(row).select('id').single();
+   if(error){if(error.code==='23505'){const match=(await cloudRows(client)).find(r=>r.client_id===ad.clientId && r.owner_id===user.id);if(match){ad.cloudId=match.id;save();skipped++;continue}}throw error}
+   ad.cloudId=data.id;save();remote.push({...row,id:data.id});uploaded++;
+  }
+  cloudStatus(`Uploaded ${uploaded} new adverts; skipped ${skipped} already in cloud.`);
+ }catch(e){cloudStatus('Upload stopped: '+e.message+' Some items may already be uploaded.')}finally{$('#cloudpush').disabled=false}
+};
+$('#cloudpull').onclick=async()=>{
+ if(!confirm('Download adverts missing from this device?'))return;
+ $('#cloudpull').disabled=true;
+ try{
+  cloudStatus('Checking cloud adverts…');const client=await getCloud(),user=await signedUser(client),rows=await cloudRows(client);let count=0,skipped=0;
+  for(const r of rows){if(r.owner_id!==user.id||!['apv','mds'].includes(r.business))continue;
+   const found=db[r.business].ads.find(ad=>ad.cloudId===r.id||(r.client_id&&ad.clientId===r.client_id)||advertKey(r.business,ad)===remoteKey(r));
+   if(found){found.cloudId=r.id;if(r.client_id)found.clientId=r.client_id;save();skipped++;continue}
+   let photo='';if(r.photo_path){const {data:file,error}=await client.storage.from('advert-photos').download(r.photo_path);if(error)throw error;photo=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})}
+   db[r.business].ads.push({cloudId:r.id,clientId:r.client_id||undefined,service:r.service,area:r.target_area,channel:r.destination,when:r.scheduled_at||'',caption:r.advert_text,photo,status:r.status==='approved'?'Approved':'Draft'});save();count++;
+  }
+  render();cloudStatus(`Downloaded ${count} new adverts; skipped ${skipped} already on this device.`);
+ }catch(e){cloudStatus('Download stopped: '+e.message)}finally{$('#cloudpull').disabled=false}
+};
 render()})();
