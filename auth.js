@@ -1,60 +1,77 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabase-config.js';
-const $ = id => document.getElementById(id);
-const status = message => { $('authstatus').textContent = message; };
-const ready = /^https:\/\/[^/]+\.supabase\.co$/.test(SUPABASE_URL) && SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_');
-if (!ready) {
-  status('Setup needed: configure supabase-config.js before publishing this update.');
-  $('loginform').hidden = true;
-  $('resetrequest').hidden = true;
-} else {
-  const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-  let appLoaded = false;
-  const show = async () => {
-    const { data: { user }, error } = await supabase.auth.getUser();
-    const signedIn = Boolean(user) && !error;
-    $('authgate').hidden = signedIn;
-    $('privateapp').hidden = !signedIn;
-    if (signedIn && !appLoaded) {
-      appLoaded = true;
-      const script = document.createElement('script');
-      script.src = 'app.js';
-      script.onerror = () => { status('Could not load dashboard.'); $('authgate').hidden = false; $('privateapp').hidden = true; };
-      document.body.append(script);
+const el = id => document.getElementById(id);
+const say = text => { el('authstatus').textContent = text; };
+window.addEventListener('error', e => say('Login script error: ' + e.message));
+window.addEventListener('unhandledrejection', e => say('Connection error: ' + (e.reason?.message || String(e.reason))));
+(async () => {
+  try {
+    say('Loading connection settings…');
+    const config = await import('./supabase-config.js');
+    const url = config.SUPABASE_URL?.trim();
+    const key = config.SUPABASE_PUBLISHABLE_KEY?.trim();
+    if (!/^https:\/\/[^/]+\.supabase\.co\/?$/.test(url || '') || !key?.startsWith('sb_publishable_')) {
+      throw new Error('Check the Project URL and Publishable key in supabase-config.js');
     }
-    if (!signedIn) status('Sign in with your confirmed email account.');
-  };
-  $('loginform').addEventListener('submit', async e => {
-    e.preventDefault();
-    status('Signing in…');
-    const { error } = await supabase.auth.signInWithPassword({email:$('loginemail').value.trim(),password:$('loginpassword').value});
-    if(error) status(error.message); else await show();
-  });
-  $('resetrequest').addEventListener('click', async () => {
-    const email = $('loginemail').value.trim();
-    if (!email || !$('loginemail').checkValidity()) {status('Enter your email address first.');return;}
-    const { error } = await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
-    status(error ? error.message : 'If the account is eligible, a password setup email has been sent.');
-  });
-  $('newpasswordform').addEventListener('submit', async e => {
-    e.preventDefault();
-    const password = $('newpassword').value;
-    if(password.length<12){status('Use at least 12 characters.');return;}
-    const {error} = await supabase.auth.updateUser({password});
-    if(error){status(error.message);return;}
-    $('newpasswordform').hidden=true;
-    status('Password saved.');
-    await show();
-  });
-  $('logout').addEventListener('click', async()=>{await supabase.auth.signOut();location.reload();});
-  supabase.auth.onAuthStateChange((event)=>{
-    if(event==='PASSWORD_RECOVERY'){
-      $('authgate').hidden=false;
-      $('privateapp').hidden=true;
-      $('loginform').hidden=true;
-      $('newpasswordform').hidden=false;
-      status('Set your new password.');
-    } else if(event==='SIGNED_OUT') { $('authgate').hidden=false; $('privateapp').hidden=true; }
-  });
-  await show();
-}
+    say('Loading Supabase library…');
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+    const client = createClient(url, key);
+    let loaded = false;
+    async function showDashboard() {
+      const { data, error } = await client.auth.getUser();
+      if (error && error.name !== 'AuthSessionMissingError') throw error;
+      const signedIn = !!data?.user;
+      el('authgate').hidden = signedIn;
+      el('privateapp').hidden = !signedIn;
+      if (signedIn && !loaded) {
+        loaded = true;
+        const script = document.createElement('script');
+        script.src = './app.js';
+        script.onerror = () => {el('authgate').hidden = false;el('privateapp').hidden = true;say('Dashboard script could not load.');};
+        document.body.appendChild(script);
+      }
+      if (!signedIn) say('Ready. Sign in with your confirmed email.');
+    }
+    el('loginform').addEventListener('submit', async e => {
+      e.preventDefault(); say('Signing in…');
+      try {
+        const { error } = await client.auth.signInWithPassword({email:el('loginemail').value.trim(), password:el('loginpassword').value});
+        if(error) throw error;
+        await showDashboard();
+      } catch(err) {say('Sign-in failed: ' + err.message);}
+    });
+    el('resetrequest').addEventListener('click', async () => {
+      const email = el('loginemail').value.trim();
+      if(!el('loginemail').checkValidity() || !email) {say('Enter a valid email first.');return;}
+      try {
+        const {error} = await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+        if(error) throw error;
+        say('If eligible, a password recovery email has been sent.');
+      } catch(err) {say('Password recovery error: '+err.message);}
+    });
+    el('newpasswordform').addEventListener('submit', async e => {
+      e.preventDefault();
+      const password = el('newpassword').value;
+      if(password.length < 12) {say('Use at least 12 characters.');return;}
+      try {
+        const {error} = await client.auth.updateUser({password});
+        if(error) throw error;
+        el('newpasswordform').hidden = true;
+        el('loginform').hidden = false;
+        say('Password updated. Sign in with your new password.');
+      } catch(err) {say('Password update error: '+err.message);}
+    });
+    el('logout').addEventListener('click', async () => {await client.auth.signOut();location.reload();});
+    client.auth.onAuthStateChange(event => {
+      if(event === 'PASSWORD_RECOVERY') {
+        el('authgate').hidden = false;
+        el('privateapp').hidden = true;
+        el('loginform').hidden = true;
+        el('newpasswordform').hidden = false;
+        say('Choose your new password.');
+      }
+    });
+    say('Checking account…');
+    await showDashboard();
+  } catch(err) {
+    say('Connection problem: ' + (err?.message || String(err)));
+  }
+})();
