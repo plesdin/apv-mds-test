@@ -245,3 +245,4 @@ $('#cloudpull').onclick=async()=>{
  }catch(e){cloudStatus('Download stopped: '+e.message)}finally{$('#cloudpull').disabled=false}
 };
 render();setTimeout(async()=>{try{const client=await getCloud();await signedUser(client);autoMode=true;$('#cloudpull').click();await pullJobs();await pullExpenses()}catch(e){cloudStatus('Automatic download waiting for sign-in. Refresh after signing in.')}},2500)})();
+ 
