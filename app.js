@@ -190,6 +190,33 @@ const freeMarketing=node('section','');freeMarketing.className='card';
   const reviewButton=node('button','Copy review request');reviewButton.type='button';
   reviewButton.onclick=()=>copyText('Hello, thank you for choosing '+(biz==='apv'?'APV Carpentry':'MDSynergy Handyman')+'. If you were happy with our work, would you mind leaving us an honest Google review? Please let us know and we can send the review link. Thank you!');
   freeMarketing.append(reviewButton);
+  const studio=node('details','');studio.open=false;studio.append(node('summary','✨ Generate Advert (free studio)'));
+  const studioForm=node('div','');studioForm.studioStyle.cssText='display:grid;gap:10px;margin:12px 0';
+  function field(label,element){const box=node('label','');box.studioStyle.cssText='display:grid;gap:5px';box.append(node('strong',label),element);studioForm.append(box);return element;}
+  const studioService=document.createElement('input');studioService.placeholder='e.g. Kitchen fitting';field('Service',studioService);
+  const studioTown=document.createElement('input');studioTown.value='Northamptonshire';field('Target studioArea',studioTown);
+  const studioDetails=document.createElement('textarea');studioDetails.placeholder='Describe the actual work or offer';studioDetails.rows=3;field('Short description',studioDetails);
+  const studioStyle=document.createElement('select');for(const label of ['Premium professional','Natural local']){const opt=node('option',label);opt.value=label;studioStyle.append(opt);}field('Advert studioStyle',studioStyle);
+  const studioImage=document.createElement('input');studioImage.type='file';studioImage.accept='image/png,image/jpeg,image/webp';field('Your own job photograph (optional)',studioImage);
+  const studioGenerate=node('button','✨ Generate Advert');studioGenerate.type='button';studioForm.append(studioGenerate);
+  const studioResult=node('div','');studioResult.hidden=true;
+  const studioCard=node('div','');studioCard.studioStyle.cssText='border-radius:16px;overflow:hidden;background:#102a43;color:#fff;padding:18px;max-width:520px';
+  const studioHeading=node('h3','');const studioArea=node('p','');const studioPhoto=document.createElement('img');studioPhoto.alt='Your uploaded work photograph';studioPhoto.studioStyle.cssText='width:100%;max-height:320px;object-fit:cover;border-radius:10px';studioPhoto.hidden=true;
+  const studioBadge=node('p','');const studioCaption=document.createElement('textarea');studioCaption.rows=6;studioCaption.studioStyle.width='100%';
+  studioCard.append(studioHeading,studioArea,studioPhoto,studioBadge);studioResult.append(studioCard,node('p','Caption (editable)'),studioCaption);
+  const studioApprove=node('button','Approve and copy advert');studioApprove.type='button';studioResult.append(studioApprove);
+  let currentImageUrl=null;
+  studioGenerate.onclick=()=>{const name=studioService.value.trim(),location=studioTown.value.trim();if(!name||!location){alert('Enter a studioService and target studioArea.');return;}
+    const business=biz==='apv'?'APV Carpentry':'MDSynergy Handyman';
+    studioHeading.textContent=business+' | '+name;studioArea.textContent='Serving '+location;
+    studioBadge.textContent=studioStyle.value==='Premium professional'?'Professional workmanship • Request a quotation':'Friendly local studioService • Message us today';
+    if(currentImageUrl)URL.revokeObjectURL(currentImageUrl);currentImageUrl=null;studioPhoto.hidden=true;
+    const f=studioImage.files?.[0];if(f){if(f.size>8_000_000||!f.type.startsWith('image/')){alert('Choose an image under 8 MB.');return;}currentImageUrl=URL.createObjectURL(f);studioPhoto.src=currentImageUrl;studioPhoto.hidden=false;}
+    studioCaption.value=(studioStyle.value==='Premium professional'?'Looking for quality '+name.toLowerCase()+'?':'Need help with '+name.toLowerCase()+'?')+'\n\n'+(studioDetails.value.trim()||'Reliable local workmanship and attention to detail.')+'\n\nServing '+location+'. Message us for a quotation.';
+    studioCard.studioStyle.background=studioStyle.value==='Premium professional'?'#102a43':'#174b44';studioResult.hidden=false;};
+  studioApprove.onclick=()=>{if(studioResult.hidden)return;const ad={service:studioService.value.trim(),clientId:'studio'};copyText(studioCaption.value+'\n\nWhatsApp: '+whatsappLink(biz,ad));};
+  studio.append(studioForm,studioResult);freeMarketing.append(studio);
+
   const guide=node('details','');guide.append(node('summary','Free posting checklist'));
   const checklist=node('ul','');for(const t of ['Use genuine completed-work photos with customer permission.','Check Facebook group rules before posting.','Copy the post and WhatsApp link from a saved advert.','Share to your business Facebook Page or Instagram account.','Reply promptly to enquiries and record which advert generated them.'])checklist.append(node('li',t));guide.append(checklist);freeMarketing.append(guide);
   $('#ads').parentElement.append(freeMarketing);
