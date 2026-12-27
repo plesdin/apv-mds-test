@@ -36,7 +36,7 @@ const makeGallery=async()=>{
   }
 };
 gallery.addEventListener('toggle',()=>{if(gallery.open)makeGallery();else galleryBody.replaceChildren();});
-r.append(gallery);});const q=$('#quoteslist');q.replaceChildren();d.quotes.forEach(x=>{const r=row(q,x.id+' · '+x.customer,money(x.total)+' · '+x.work+' · '+(x.approved?'Approved':'Draft'));const preview=node('button','Preview / PDF');preview.type='button';preview.onclick=()=>quotePDF(x,biz,false);r.append(preview);const share=node('button','Send to customer');share.type='button';share.onclick=()=>quotePDF(x,biz,true);r.append(share);const sent=node('button',x.sent?'Sent ✓':'Mark sent');sent.type='button';sent.disabled=!!x.sent;sent.onclick=()=>{x.sent=true;save();render()};r.append(sent);const b=node('button',x.approved?'Approved ✓':'Approve quotation');b.type='button';b.disabled=!!x.approved;b.onclick=()=>{x.approved=true;save();render();refreshApprovedQuotes();};r.append(b)});const inv=$('#invoiceslist');inv.replaceChildren();d.invoices.forEach(x=>row(inv,x.id+' · '+x.customer,money(x.total)+' · Received '+money(x.paid)));$('#financial').textContent='Invoice value: '+money(d.invoices.reduce((a,x)=>a+x.total,0))+' | Received: '+money(d.invoices.reduce((a,x)=>a+x.paid,0))+' | Job costs: '+money(d.jobs.reduce((a,x)=>a+x.cost,0));renderGroups()}function renderGroups(){const list=$('#groupslist');list.replaceChildren();const all=[...candidates.map(([name,url,rules])=>({name,url,rules})),...db[biz].groups];all.forEach(g=>{const r=row(list,g.name,g.rules);const link=node('a','Open in Facebook');link.href=g.url;link.target='_blank';link.rel='noopener noreferrer';r.append(link);const status=node('select','');for(const s of ['Not joined','Request started','Requested','Joined','Not suitable'])status.append(node('option',s));const k='member_'+biz+'_'+g.name;try{status.value=localStorage.getItem(k)||'Not joined'}catch(e){}status.onchange=()=>{try{localStorage.setItem(k,status.value)}catch(e){}};r.append(status)})}$$('[data-biz]').forEach(b=>b.onclick=()=>{biz=b.dataset.biz;$$('[data-biz]').forEach(x=>x.classList.toggle('active',x===b));$('#adform').reset();$('#caption').value='';$('#adpreview').hidden=true;$('#adimg').hidden=true;$('#adimg').removeAttribute('src');photo='';render()});$$('[data-tab]').forEach(b=>b.onclick=()=>{$$('.panel').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));$$('[data-tab]').forEach(x=>x.classList.toggle('active',x===b))});$('#draft').onclick=()=>{const area=$('#area').value,r=$('#radius').value,coverage=area==='All Northamptonshire'?'across Northamptonshire':r==='0'?'in '+area:'within '+r+' miles of '+area;$('#caption').value='🔨 '+$('#service').value+' '+coverage+'\n\n'+(biz==='apv'?'APV Carpentry':'MDSynergy Handyman')+' can help with your project. Contact us to discuss the work and request a quotation.\n\n📩 Message us for details.'};let photoBusy=false;const designButton=$('#design');
+r.append(gallery);});const q=$('#quoteslist');q.replaceChildren();d.quotes.forEach(x=>{const r=row(q,x.id+' · '+x.customer,money(x.total)+' · '+x.work+' · '+(x.approved?'Approved':x.sent?'Sent':'Draft'));const preview=node('button','Preview / PDF');preview.type='button';preview.onclick=()=>quotePDF(x,biz,false);r.append(preview);const share=node('button','Send to customer');share.type='button';share.onclick=()=>quotePDF(x,biz,true);r.append(share);const sent=node('button',x.sent?'Sent ✓':'Mark sent');sent.type='button';sent.disabled=!!x.sent;sent.onclick=()=>{x.sent=true;x.cloudPending=true;save();render();syncQuote(biz,x)};r.append(sent);const b=node('button',x.approved?'Approved ✓':'Approve quotation');b.type='button';b.disabled=!!x.approved;b.onclick=()=>{x.approved=true;x.cloudPending=true;save();render();refreshApprovedQuotes();syncQuote(biz,x).then(ok=>{if(ok)ensureQuoteJob(biz,x);});};r.append(b)});const inv=$('#invoiceslist');inv.replaceChildren();d.invoices.forEach(x=>row(inv,x.id+' · '+x.customer,money(x.total)+' · Received '+money(x.paid)));$('#financial').textContent='Invoice value: '+money(d.invoices.reduce((a,x)=>a+x.total,0))+' | Received: '+money(d.invoices.reduce((a,x)=>a+x.paid,0))+' | Job costs: '+money(d.jobs.reduce((a,x)=>a+x.cost,0));renderGroups()}function renderGroups(){const list=$('#groupslist');list.replaceChildren();const all=[...candidates.map(([name,url,rules])=>({name,url,rules})),...db[biz].groups];all.forEach(g=>{const r=row(list,g.name,g.rules);const link=node('a','Open in Facebook');link.href=g.url;link.target='_blank';link.rel='noopener noreferrer';r.append(link);const status=node('select','');for(const s of ['Not joined','Request started','Requested','Joined','Not suitable'])status.append(node('option',s));const k='member_'+biz+'_'+g.name;try{status.value=localStorage.getItem(k)||'Not joined'}catch(e){}status.onchange=()=>{try{localStorage.setItem(k,status.value)}catch(e){}};r.append(status)})}$$('[data-biz]').forEach(b=>b.onclick=()=>{biz=b.dataset.biz;$$('[data-biz]').forEach(x=>x.classList.toggle('active',x===b));$('#adform').reset();$('#caption').value='';$('#adpreview').hidden=true;$('#adimg').hidden=true;$('#adimg').removeAttribute('src');photo='';render()});$$('[data-tab]').forEach(b=>b.onclick=()=>{$$('.panel').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab));$$('[data-tab]').forEach(x=>x.classList.toggle('active',x===b))});$('#draft').onclick=()=>{const area=$('#area').value,r=$('#radius').value,coverage=area==='All Northamptonshire'?'across Northamptonshire':r==='0'?'in '+area:'within '+r+' miles of '+area;$('#caption').value='🔨 '+$('#service').value+' '+coverage+'\n\n'+(biz==='apv'?'APV Carpentry':'MDSynergy Handyman')+' can help with your project. Contact us to discuss the work and request a quotation.\n\n📩 Message us for details.'};let photoBusy=false;const designButton=$('#design');
 function showPhoto(){const img=$('#adimg');if(photo){img.src=photo;img.hidden=false}else{img.hidden=true;img.removeAttribute('src')}}
 $('#photo').onchange=async()=>{const f=$('#photo').files[0];photo='';showPhoto();if(!f)return;photoBusy=true;designButton.disabled=true;try{
 const url=URL.createObjectURL(f);const img=new Image();try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('This photo format could not be opened. Try JPEG or PNG.'));img.src=url})}finally{URL.revokeObjectURL(url)}
@@ -81,13 +81,13 @@ let w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)throw new Error('Photo has 
   async function quotePDF(q,business,share){
     try{
       const JsPDF=await loadPdf(),brand=quoteBrand[business],doc=new JsPDF({unit:'mm',format:'a4'}),w=210,margin=17;
-      const logo=await logoData(brand.logo);doc.addImage(logo,brand.logo.endsWith('.png')?'PNG':'JPEG',margin,13,92,28,undefined,'FAST');
-      doc.setTextColor(...brand.color);doc.setFont('helvetica','bold');doc.setFontSize(19);doc.text('QUOTATION',193,24,{align:'right'});
-      doc.setFontSize(10);doc.text(q.id,193,32,{align:'right'});
+      const logo=await logoData(brand.logo);const info=doc.getImageProperties(logo);const logoW=Math.min(86,28*info.width/info.height),logoH=logoW*info.height/info.width;doc.addImage(logo,brand.logo.endsWith('.png')?'PNG':'JPEG',margin,13,logoW,logoH,undefined,'FAST');
+      doc.setTextColor(...brand.color);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('QUOTATION',193,24,{align:'right'});
+      doc.setFontSize(9);doc.text(q.id,193,32,{align:'right'});
       doc.setFont('helvetica','normal');doc.setTextColor(40,48,60);doc.setFontSize(10);
       doc.text(brand.name+' | '+brand.contact+' | '+brand.phone,margin,49);
       doc.setDrawColor(...brand.color);doc.line(margin,54,193,54);
-      let y=62;const line=(label,value)=>{doc.setFont('helvetica','bold');doc.text(label,margin,y);doc.setFont('helvetica','normal');const ls=doc.splitTextToSize(String(value||'-'),119);doc.text(ls,73,y);y+=Math.max(6,ls.length*5+2)};
+      let y=62;doc.setFontSize(8.5);const line=(label,value)=>{doc.setFont('helvetica','bold');doc.text(label,margin,y);doc.setFont('helvetica','normal');const ls=doc.splitTextToSize(String(value||'-'),133);doc.text(ls,54,y);y+=Math.max(5,ls.length*4.3+1)};
       line('Customer',q.customer);line('Email',q.customerEmail);line('Telephone',q.customerPhone);line('Job address',q.address);line('Date',q.createdAt||'Not recorded');line('Valid until',q.expiry);
       y+=3;doc.setFont('helvetica','bold');doc.text('Description of work',margin,y);y+=6;doc.setFont('helvetica','normal');for(const t of doc.splitTextToSize(q.work||'-',170)){doc.text(t,margin,y);y+=5;}
       y+=5;doc.setFillColor(...brand.color);doc.rect(margin,y-5,176,9,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.text('Description',margin+3,y+1);doc.text('Price',190,y+1,{align:'right'});y+=10;doc.setTextColor(30,40,50);
@@ -98,16 +98,28 @@ let w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)throw new Error('Photo has 
       doc.setDrawColor(190);doc.line(110,y,193,y);y+=7;
       for(const [label,value] of [['Subtotal',subtotal],['Discount',-discount],['VAT ('+rate+'%)',vat]]){doc.text(label,117,y);doc.text(cash(value),190,y,{align:'right'});y+=7;}
       doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('TOTAL',117,y);doc.text(cash(total),190,y,{align:'right'});y+=12;
-      if(y>242){doc.addPage();y=24;}
-      doc.setFontSize(10);doc.text('Payment terms',margin,y);y+=6;doc.setFont('helvetica','normal');for(const t of doc.splitTextToSize(q.paymentTerms||'Payment terms to be agreed.',170)){if(y>270){doc.addPage();y=24;}doc.text(t,margin,y);y+=5;}
-      y+=5;doc.setFont('helvetica','bold');doc.text('Additional terms',margin,y);y+=6;doc.setFont('helvetica','normal');for(const t of doc.splitTextToSize(q.terms||'-',170)){if(y>270){doc.addPage();y=24;}doc.text(t,margin,y);y+=5;}
-      if(y>258){doc.addPage();y=24;}y+=10;doc.text('Customer acceptance: ________________________   Date: ______________',margin,y);
-      const filename=q.id+'.pdf';
+              // Keep the acceptance block and terms together at the bottom of the last page.
+        doc.setFontSize(8.5);
+        const paymentLines=doc.splitTextToSize(q.paymentTerms||'Payment terms to be agreed.',166);
+        const extraLines=doc.splitTextToSize(q.terms||'-',166);
+        const needed=22+paymentLines.length*4+extraLines.length*4+14;
+        if(y>270-needed){doc.addPage();y=24;}
+        const bottomStart=277-(paymentLines.length+extraLines.length)*4-14;
+        const signatureY=bottomStart-12;
+        doc.setFont('helvetica','normal');doc.setTextColor(40,48,60);
+        doc.text('Customer signature: ______________________',193,signatureY,{align:'right'});
+        doc.text('Date: __________________',193,signatureY+6,{align:'right'});
+        let ty=bottomStart;
+        doc.setFont('helvetica','bold');doc.text('PAYMENT TERMS',105,ty,{align:'center'});ty+=5;
+        doc.setFont('helvetica','normal');for(const line of paymentLines){doc.text(line,105,ty,{align:'center'});ty+=4;}
+        ty+=5;doc.setFont('helvetica','bold');doc.text('ADDITIONAL TERMS',105,ty,{align:'center'});ty+=5;
+        doc.setFont('helvetica','normal');for(const line of extraLines){doc.text(line,105,ty,{align:'center'});ty+=4;}
+const filename=q.id+'.pdf';
       if(share){const file=new File([doc.output('blob')],filename,{type:'application/pdf'});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'Quotation '+q.id});}else{doc.save(filename);alert('PDF downloaded. Attach it to an email or WhatsApp message to send it.');}}
       else doc.save(filename);
     }catch(err){if(err.name!=='AbortError')alert('Unable to prepare quotation PDF: '+err.message);}
   }
-$('#quoteform').onsubmit=e=>{e.preventDefault();const lines=$('#qitems').value.trim().split('\n').filter(Boolean),items=[];for(const l of lines){const p=l.split('|').map(x=>x.trim()),price=Number(p[1]);if(p.length!==2||!p[0]||!p[1]||!Number.isFinite(price)||price<0){alert('Use: description | price');return}items.push({label:p[0],qty:1,price})}if(!items.length){alert('Add at least one item.');return;}const arr=db[biz].quotes;arr.push({id:(biz==='apv'?'APV':'MDS')+'-Q-'+String(arr.length+1).padStart(4,'0'),customer:$('#qcustomer').value,work:$('#qwork').value,items,terms:$('#qterms').value,paymentTerms:$('#qpayment').value,customerEmail:$('#qemail').value,customerPhone:$('#qphone').value,address:$('#qaddress').value,expiry:$('#qexpiry').value,createdAt:new Date().toISOString().slice(0,10),discount:Number($('#qdiscount').value||0),vatRate:Number($('#qvat').value||0),total:quoteTotal(items,Number($('#qdiscount').value||0),Number($('#qvat').value||0))});save();render();refreshApprovedQuotes();e.target.reset();alert('Quotation saved in this browser. Check the Quotes list below.');};$('#invoiceform').onsubmit=e=>{e.preventDefault();const total=amount('#itotal'),paid=amount('#ipaid');if(total===null||paid===null||paid>total){alert('Check invoice amount and payment');return}const arr=db[biz].invoices;arr.push({id:(biz==='apv'?'APV':'MDS')+'-I-'+String(arr.length+1).padStart(4,'0'),customer:$('#icustomer').value,work:$('#iwork').value,total,paid});save();render();e.target.reset()};$('#print').onclick=()=>window.print();$('#export').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a','');a.href=url;a.download='APV_MDS_backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};$('#import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.apv||!d.mds||!['apv','mds'].every(k=>['ads','groups','jobs','quotes','invoices'].every(t=>Array.isArray(d[k][t]))))throw Error();if(confirm('Replace all current local records with this backup?')){db=d;save();render()}}catch(e){alert('Invalid backup file')}};if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});// Manual cloud sync (marketing only); local records remain unchanged until user chooses an action.
+$('#quoteform').onsubmit=e=>{e.preventDefault();const lines=$('#qitems').value.trim().split('\n').filter(Boolean),items=[];for(const l of lines){const p=l.split('|').map(x=>x.trim()),price=Number(p[1]);if(p.length!==2||!p[0]||!p[1]||!Number.isFinite(price)||price<0){alert('Use: description | price');return}items.push({label:p[0],qty:1,price})}if(!items.length){alert('Add at least one item.');return;}const arr=db[biz].quotes;arr.push({cloudId:crypto.randomUUID(),cloudPending:true,id:(biz==='apv'?'APV':'MDS')+'-Q-'+String(Math.max(0,...arr.map(q=>Number((q.id||'').split('-').pop())||0))+1).padStart(4,'0'),customer:$('#qcustomer').value,work:$('#qwork').value,items,terms:$('#qterms').value,paymentTerms:$('#qpayment').value,customerEmail:$('#qemail').value,customerPhone:$('#qphone').value,address:$('#qaddress').value,expiry:$('#qexpiry').value,createdAt:new Date().toISOString().slice(0,10),discount:Number($('#qdiscount').value||0),vatRate:Number($('#qvat').value||0),total:quoteTotal(items,Number($('#qdiscount').value||0),Number($('#qvat').value||0))});save();render();refreshApprovedQuotes();e.target.reset();syncQuote(biz,arr[arr.length-1]);alert('Quotation saved locally. Cloud synchronisation will be attempted.');};$('#invoiceform').onsubmit=e=>{e.preventDefault();const total=amount('#itotal'),paid=amount('#ipaid');if(total===null||paid===null||paid>total){alert('Check invoice amount and payment');return}const arr=db[biz].invoices;arr.push({id:(biz==='apv'?'APV':'MDS')+'-I-'+String(arr.length+1).padStart(4,'0'),customer:$('#icustomer').value,work:$('#iwork').value,total,paid});save();render();e.target.reset()};$('#print').onclick=()=>window.print();$('#export').onclick=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a','');a.href=url;a.download='APV_MDS_backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};$('#import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.apv||!d.mds||!['apv','mds'].every(k=>['ads','groups','jobs','quotes','invoices'].every(t=>Array.isArray(d[k][t]))))throw Error();if(confirm('Replace all current local records with this backup?')){db=d;save();render()}}catch(e){alert('Invalid backup file')}};if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});// Manual cloud sync (marketing only); local records remain unchanged until user chooses an action.
   // Compact job creation from approved quotations (local quote approval state).
   const jobForm=$('#jobform');
   jobForm.querySelectorAll('label,input,textarea').forEach(el=>{el.hidden=true;el.style.display='none';});
@@ -129,6 +141,59 @@ let cloudClient;
 async function getCloud(){if(cloudClient)return cloudClient;const c=await import('./supabase-config.js');const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2');cloudClient=createClient(c.SUPABASE_URL,c.SUPABASE_PUBLISHABLE_KEY);return cloudClient}
 function imageBlob(data){const [meta,encoded]=data.split(',');const type=/data:([^;]+)/.exec(meta)?.[1]||'image/jpeg';const bytes=atob(encoded);const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);return new Blob([arr],{type})}
 async function signedUser(client){const {data,error}=await client.auth.getUser();if(error||!data.user)throw Error('Please sign in to the test app first.');return data.user}
+    // Quotations: preserve local drafts, use immutable cloud UUIDs and sync both businesses.
+    const quoteNotice=node('p','Cloud quotations: checking…');quoteNotice.className='muted';quoteNotice.setAttribute('role','status');$('#quotes').append(quoteNotice);
+    const quoteStatus=t=>{quoteNotice.textContent=t};
+    let quoteSyncBusy=false;
+    function quoteState(q){return q.approved?'approved':q.sent?'sent':'draft'}
+    async function syncQuote(business,q){
+      try{
+        const client=await getCloud(),user=await signedUser(client);
+        q.cloudId ||= crypto.randomUUID();q.cloudPending=true;save();
+        const record={id:q.cloudId,owner_id:user.id,business,quote_number:q.id,status:quoteState(q),quote_data:{...q,cloudPending:false}};
+        const {error}=await client.from('quotations').upsert(record,{onConflict:'id'});
+        if(error)throw error;
+        q.cloudPending=false;save();quoteStatus('Quotation '+q.id+' synchronised.');return true;
+      }catch(err){q.cloudPending=true;save();quoteStatus('Quotation kept locally; cloud sync pending: '+err.message);return false;}
+    }
+    async function ensureQuoteJob(business,q){
+      if(!q.approved)return;
+      const list=db[business].jobs;
+      let job=list.find(j=>j.quoteId===q.id || j.name?.startsWith(q.id+' · '));
+      if(!job){job={cloudId:crypto.randomUUID(),quoteId:q.id,name:q.id+' · '+q.customer,value:Number(q.total)||0,cost:0,notes:q.work||'',cloudPending:true};list.push(job);save();}
+      else if(!job.quoteId){job.quoteId=q.id;save();}
+      await syncJob(business,job);render();refreshApprovedQuotes();expenseChoices();receiptChoices();scanJobs();
+    }
+    async function pullQuotes(){
+      if(quoteSyncBusy)return;quoteSyncBusy=true;
+      try{
+        const client=await getCloud(),user=await signedUser(client);
+        quoteStatus('Checking cloud quotations…');
+        const {data,error}=await client.from('quotations').select('id,business,quote_number,status,quote_data').eq('owner_id',user.id);
+        if(error)throw error;
+        // Download first. Never overwrite an unsynchronised local edit.
+        for(const r of data||[]){if(!['apv','mds'].includes(r.business))continue;
+          const list=db[r.business].quotes;
+          const local=list.find(q=>q.cloudId===r.id || (!q.cloudId&&q.id===r.quote_number));
+          if(local){local.cloudId=r.id;if(!local.cloudPending){Object.assign(local,r.quote_data||{});local.cloudId=r.id;local.id=r.quote_number;local.approved=r.status==='approved';local.sent=r.status==='sent'||r.status==='approved';}}
+          else list.push({...r.quote_data,id:r.quote_number,cloudId:r.id,approved:r.status==='approved',sent:r.status==='sent'||r.status==='approved',cloudPending:false});
+        }
+        save();
+        // Migrate local quotes. Detect conflicting numbers rather than overwriting cloud data.
+        for(const business of ['apv','mds'])for(const q of db[business].quotes){
+          if(q.cloudPending||!q.cloudId){
+            if(!q.cloudId){const conflict=(data||[]).find(r=>r.business===business&&r.quote_number===q.id);
+              if(conflict){q.cloudPending=true;quoteStatus('Number conflict for '+q.id+'. Kept locally; resolve before syncing.');continue;}
+              else q.cloudId=crypto.randomUUID();}
+            await syncQuote(business,q);
+          }
+        }
+        for(const business of ['apv','mds'])for(const q of db[business].quotes)if(q.approved&&q.cloudPending===false)await ensureQuoteJob(business,q);
+        save();render();refreshApprovedQuotes();quoteStatus('Cloud quotations checked on this device.');
+      }catch(err){quoteStatus('Cloud quotations unavailable: '+err.message)}finally{quoteSyncBusy=false;}
+    }
+    const refreshQuotesButton=node('button','Sync quotations now');refreshQuotesButton.type='button';refreshQuotesButton.onclick=pullQuotes;$('#quotes').append(refreshQuotesButton);
+
   // Cloud jobs: new jobs use the same UUID locally and in Supabase.
   const jobsNotice=document.createElement('p');jobsNotice.id='jobscloudstatus';jobsNotice.className='muted';jobsNotice.setAttribute('role','status');jobsNotice.textContent='Cloud jobs: waiting for account check.';
   $('#jobs').append(jobsNotice);
@@ -262,8 +327,8 @@ async function signedUser(client){const {data,error}=await client.auth.getUser()
         if(!['apv','mds'].includes(item.business))continue;
         const list=db[item.business].jobs;
         const found=list.find(j=>j.cloudId===item.id);
-        if(found){if(!found.cloudPending){found.name=item.job_reference;found.notes=item.description||'';found.value=Number(item.agreed_value);found.cost=Number(item.total_cost)}continue}
-        list.push({cloudId:item.id,name:item.job_reference,notes:item.description||'',value:Number(item.agreed_value),cost:Number(item.total_cost),cloudPending:false});added++;
+        if(found){if(!found.cloudPending){found.quoteId ||= (item.job_reference||'').match(/^(?:APV|MDS)-Q-\d+/)?.[0];found.name=item.job_reference;found.notes=item.description||'';found.value=Number(item.agreed_value);found.cost=Number(item.total_cost)}continue}
+        list.push({cloudId:item.id,quoteId:(item.job_reference||'').match(/^(?:APV|MDS)-Q-\d+/)?.[0],name:item.job_reference,notes:item.description||'',value:Number(item.agreed_value),cost:Number(item.total_cost),cloudPending:false});added++;
       }
       save();render();scanJobs();refreshApprovedQuotes();jobStatus(`Cloud jobs checked: ${added} new job(s) downloaded.`);
       for(const business of ['apv','mds'])for(const job of db[business].jobs)if(job.cloudPending&&job.cloudId)await syncJob(business,job);
@@ -324,5 +389,5 @@ $('#cloudpull').onclick=async()=>{
   render();cloudStatus(`Downloaded ${count} new adverts; skipped ${skipped} already on this device.`);for(const business of ['apv','mds'])for(const ad of db[business].ads)if(ad.pendingStatus&&ad.cloudId)await syncAdvertStatus(ad);
  }catch(e){cloudStatus('Download stopped: '+e.message)}finally{$('#cloudpull').disabled=false}
 };
-render();setTimeout(async()=>{try{const client=await getCloud();await signedUser(client);autoMode=true;$('#cloudpull').click();await pullJobs();await pullExpenses()}catch(e){cloudStatus('Automatic download waiting for sign-in. Refresh after signing in.')}},2500)})();
+render();setTimeout(async()=>{try{const client=await getCloud();await signedUser(client);autoMode=true;$('#cloudpull').click();await pullJobs();await pullQuotes();await pullExpenses()}catch(e){cloudStatus('Automatic download waiting for sign-in. Refresh after signing in.')}},2500)})();
  
