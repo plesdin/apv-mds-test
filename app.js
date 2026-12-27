@@ -1,4 +1,4 @@
-(()=>{'use strict';const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],key='apv_mds_personal_mvp_v1';let biz='apv',photo='';const blank=()=>({ads:[],groups:[],jobs:[],quotes:[],invoices:[]});let db;try{db=JSON.parse(localStorage.getItem(key))}catch(e){}if(!db||!db.apv||!db.mds)db={apv:blank(),mds:blank()};const services={apv:['Kitchen fitting','Kitchen worktops','Internal doors','Fire doors','Skirting and architraves','Laminate flooring','Bespoke wardrobes','Shelving','Decking','Fencing','Staircase repairs','General carpentry'],mds:['General handyman work','Property maintenance','Furniture assembly','TV mounting','Shelving','Painting and decorating','Silicone resealing','Tiling repairs','Minor plumbing','Fence repairs','Garden maintenance','End-of-tenancy repairs']};const candidates=[['Northamptonshire Construction Hub','https://www.facebook.com/groups/1847901848759093/about/','Trades adverts mentioned; check current rules'],['Wellingborough Community','https://www.facebook.com/groups/WellingboroughCommunity/','Unverified'],['Daventry Notice Board','https://www.facebook.com/groups/daventrynoticeboard/','Unverified'],['Towcester Community Group','https://www.facebook.com/groups/thetowcestercommunitygroup/','Unverified'],['Corby Business Advertising','https://www.facebook.com/groups/349742825098107/','Unverified']];const node=(t,txt)=>{const n=document.createElement(t);n.textContent=txt;return n},money=n=>'£'+Number(n||0).toFixed(2),save=()=>{try{localStorage.setItem(key,JSON.stringify(db))}catch(e){alert('Local storage full. Export a backup.')}};function row(parent,title,sub){const d=node('div','');d.className='row';d.append(node('strong',title),node('p',sub));parent.append(d);return d}function render(){const d=db[biz];$('#activebusiness').textContent=biz==='apv'?'· APV Carpentry':'· MDSynergy Handyman';$('#service').replaceChildren(...services[biz].map(x=>node('option',x)));const a=$('#ads');a.replaceChildren();if(!d.ads.length)a.append(node('p','No adverts yet.'));d.ads.forEach((x,i)=>{const r=row(a,x.service+' · '+x.area,x.channel+' · '+(x.when||'Unscheduled')+' · '+x.status);if(x.photo){const im=document.createElement('img');im.src=x.photo;im.alt='Saved advert photograph';im.style.cssText='display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin:10px 0';r.append(im)}const details=node('details','');details.append(node('summary','Read advert'),node('p',x.caption));r.append(details);const b=node('button',x.status==='Draft'?'Approve advert':'Return to draft');b.onclick=()=>{x.status=x.status==='Draft'?'Approved':'Draft';x.pendingStatus=true;save();render();syncAdvertStatus(x)};r.append(b)});const j=$('#jobslist');j.replaceChildren();d.jobs.filter(x=>!x.archived).forEach(x=>{const extra=(x.expenses||[]).reduce((sum,e)=>sum+Number(e.amount||0),0);const total=Number(x.cost||0)+extra;const r=row(j,x.name,'Value '+money(x.value)+' · Base costs '+money(x.cost)+' · Itemised expenses '+money(extra)+' · Total costs '+money(total)+' · Estimated difference '+money(x.value-total));const archiveButton=node('button','Archive job');archiveButton.type='button';archiveButton.className='secondary';archiveButton.onclick=()=>archiveJob(biz,x);r.append(archiveButton);const gallery=node('details','');gallery.className='receipt-gallery';
+(()=>{'use strict';const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],key='apv_mds_personal_mvp_v1';let biz='apv',photo='';const blank=()=>({ads:[],groups:[],jobs:[],quotes:[],invoices:[]});let db;try{db=JSON.parse(localStorage.getItem(key))}catch(e){}if(!db||!db.apv||!db.mds)db={apv:blank(),mds:blank()};const services={apv:['Kitchen fitting','Kitchen worktops','Internal doors','Fire doors','Skirting and architraves','Laminate flooring','Bespoke wardrobes','Shelving','Decking','Fencing','Staircase repairs','General carpentry'],mds:['General handyman work','Property maintenance','Furniture assembly','TV mounting','Shelving','Painting and decorating','Silicone resealing','Tiling repairs','Minor plumbing','Fence repairs','Garden maintenance','End-of-tenancy repairs']};const candidates=[['Northamptonshire Construction Hub','https://www.facebook.com/groups/1847901848759093/about/','Trades adverts mentioned; check current rules'],['Wellingborough Community','https://www.facebook.com/groups/WellingboroughCommunity/','Unverified'],['Daventry Notice Board','https://www.facebook.com/groups/daventrynoticeboard/','Unverified'],['Towcester Community Group','https://www.facebook.com/groups/thetowcestercommunitygroup/','Unverified'],['Corby Business Advertising','https://www.facebook.com/groups/349742825098107/','Unverified']];const node=(t,txt)=>{const n=document.createElement(t);n.textContent=txt;return n},money=n=>'£'+Number(n||0).toFixed(2),save=()=>{try{localStorage.setItem(key,JSON.stringify(db))}catch(e){alert('Local storage full. Export a backup.')}};function row(parent,title,sub){const d=node('div','');d.className='row';d.append(node('strong',title),node('p',sub));parent.append(d);return d}function render(){const d=db[biz];$('#activebusiness').textContent=biz==='apv'?'· APV Carpentry':'· MDSynergy Handyman';$('#service').replaceChildren(...services[biz].map(x=>node('option',x)));const a=$('#ads');a.replaceChildren();if(!d.ads.length)a.append(node('p','No adverts yet.'));d.ads.forEach((x,i)=>{const r=row(a,x.service+' · '+x.area,x.channel+' · '+(x.when||'Unscheduled')+' · '+x.status);if(x.photo){const im=document.createElement('img');im.src=x.photo;im.alt='Saved advert photograph';im.style.cssText='display:block;max-width:100%;max-height:260px;object-fit:contain;border-radiusA:8px;margin:10px 0';r.append(im)}const details=node('details','');details.append(node('summary','Read advert'),node('p',x.caption));r.append(details);Aconst b=node('button',x.status==='Draft'?'Approve advert':'Return to draft');b.onclick=()=>{x.status=x.status==='Draft'?'Approved':'Draft';x.pendingStatus=true;save();render();syncAdvertStatus(x)};r.append(b)});const j=$('#jobslist');j.replaceChildren();d.jobs.filter(x=>!x.archived).forEach(x=>{const extra=(x.expenses||[]).reduce((sum,e)=>sum+Number(e.amount||0),0);const total=Number(x.cost||0)+extra;const r=row(j,x.name,'Value '+money(x.value)+' · Base costs '+money(x.cost)+' · Itemised expenses '+money(extra)+' · Total costs '+money(total)+' · Estimated difference '+money(x.value-total));const archiveButton=node('button','Archive job');archiveButton.type='button';archiveButton.className='secondary';archiveButton.onclick=()=>archiveJob(biz,x);r.append(archiveButton);const gallery=node('details','');gallery.className='receipt-gallery';
 const expenses=[...(x.expenses||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 const receipts=expenses.filter(e=>e.receiptPath);
 gallery.append(node('summary','Receipts & expenses ('+expenses.length+' expenses, '+receipts.length+' receipts)'));
@@ -196,7 +196,30 @@ async function signedUser(client){const {data,error}=await client.auth.getUser()
 
       // Archive is a non-destructive, cloud-synchronised tombstone. Never delete expenses or receipts.
     const archiveCache=new Set();
-    const archiveKey=(business,reference)=>business+'|'+reference;
+    const archiveSection=node('details','');archiveSection.className='card';
+    const archiveTitle=node('summary','Archived Jobs');archiveSection.append(archiveTitle);
+    const archiveList=node('div','');archiveSection.append(archiveList);$('#jobs').append(archiveSection);
+    function showArchivedJobs(){
+      archiveList.replaceChildren();const archived=[];
+      for(const business of ['apv','mds'])for(const job of db[business].jobs)if(job.archived)archived.push({business,job});
+      if(!archived.length){archiveList.append(node('p','No archived jobs on this device.'));return;}
+      for(const {business,job} of archived){
+        const r=row(archiveList,(business==='apv'?'APV Carpentry':'MDSynergy Handyman')+' · '+job.name,'Agreed value '+money(job.value)+' · Expenses '+money((job.expenses||[]).reduce((a,e)=>a+Number(e.amount||0),0)));
+        const b=node('button','Restore Job');b.type='button';b.onclick=()=>restoreJob(business,job);r.append(b);
+      }
+    }
+    async function restoreJob(business,job){
+      if(!confirm('Restore '+job.name+' to active Jobs?'))return;
+      try{
+        const client=await getCloud(),user=await signedUser(client);
+        const {data,error}=await client.from('job_archives').delete().eq('owner_id',user.id).eq('business',business).eq('job_reference',job.name).select('job_reference');
+        if(error)throw error;if(!data?.length)throw Error('Archive record was not found or could not be removed.');
+        archiveCache.delete(archiveKey(business,job.name));job.archived=false;save();render();scanJobs();refreshApprovedQuotes();showArchivedJobs();
+        jobStatus('Job restored successfully. Refresh your other device to see it.');
+      }catch(err){jobStatus('Restore failed: '+err.message);}
+    }
+
+    const archiveKey=(business,reference)=>business+'|'+reference;showArchivedJobs();
     async function loadArchives(){
       const client=await getCloud(),user=await signedUser(client);
       const {data,error}=await client.from('job_archives').select('business,job_reference').eq('owner_id',user.id);
@@ -205,7 +228,7 @@ async function signedUser(client){const {data,error}=await client.auth.getUser()
       for(const business of ['apv','mds'])for(const job of db[business].jobs){
         job.archived=archiveCache.has(archiveKey(business,job.name));
       }
-      save();render();scanJobs();refreshApprovedQuotes();
+      save();render();scanJobs();refreshApprovedQuotes();showArchivedJobs();
     }
     async function isArchivedQuote(business,quoteId){
       if([...archiveCache].some(k=>k.startsWith(business+'|'+quoteId+' · ')))return true;
@@ -222,7 +245,7 @@ async function signedUser(client){const {data,error}=await client.auth.getUser()
         const client=await getCloud(),user=await signedUser(client);
         const {error}=await client.from('job_archives').upsert({owner_id:user.id,business,job_reference:job.name,job_id:job.cloudId},{onConflict:'owner_id,business,job_reference'});
         if(error)throw error;
-        archiveCache.add(archiveKey(business,job.name));job.archived=true;save();render();scanJobs();refreshApprovedQuotes();
+        archiveCache.add(archiveKey(business,job.name));job.archived=true;save();render();scanJobs();refreshApprovedQuotes();showArchivedJobs();
         jobStatus('Job archived in cloud. Records and receipts preserved.');
       }catch(err){jobStatus('Archive failed; job not removed: '+err.message);}
     }
