@@ -45,9 +45,33 @@ let w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)throw new Error('Photo has 
   // Professional quotation fields, kept separate from the existing app layout.
   const qform=$('#quoteform');
   const qitems=$('#qitems');qitems.placeholder='Kitchen installation | 1200\nWorktop fitting | 300';
+  // Mobile-friendly item rows: description, price, add and remove.
+  const oldItemLabel=qform.querySelector('label[for="qitems"]');
+  qitems.required=false;
+  if(oldItemLabel)oldItemLabel.remove();
+  const itemEditor=document.createElement('div');itemEditor.id='quote-item-editor';
+  itemEditor.innerHTML='<h3>Quotation items</h3><div id="quote-item-rows"></div><button type="button" id="quote-add-item" class="secondary">+ Add item</button><p id="quote-live-total" class="muted" aria-live="polite">Total: £0.00</p>';
+  qitems.insertAdjacentElement('afterend',itemEditor);qitems.remove();
+  const itemRows=itemEditor.querySelector('#quote-item-rows');
+  function currentItems(){return [...itemRows.children].map(row=>({description:row.querySelector('.qi-description').value.trim(),price:row.querySelector('.qi-price').value.trim()}));}
+  function refreshItemTotal(){let total=0;for(const item of currentItems()){if(item.price!==''){const n=Number(item.price);if(Number.isFinite(n)&&n>=0)total+=n;}}itemEditor.querySelector('#quote-live-total').textContent='Items subtotal: '+money(total);}
+  function addItemRow(description='',price=''){
+    const row=document.createElement('div');row.className='quote-item-row';row.style.cssText='display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:end;margin:12px 0;padding:8px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;width:100%;box-sizing:border-box';
+    const descWrap=document.createElement('label');descWrap.textContent='Description';descWrap.style.cssText='display:block;flex:1 1 62%;min-width:0;margin:0';
+    const desc=document.createElement('input');desc.className='qi-description';desc.type='text';desc.maxLength=250;desc.placeholder='Work or material';desc.required=true;desc.value=description;desc.style.cssText='width:100%;box-sizing:border-box;min-height:44px;background:#fff;border:1px solid #94a3b8;border-radius:7px';descWrap.append(desc);
+    const priceWrap=document.createElement('label');priceWrap.textContent='Price (£)';priceWrap.style.cssText='display:block;flex:0 1 30%;min-width:85px;margin:0';
+    const priceInput=document.createElement('input');priceInput.className='qi-price';priceInput.type='number';priceInput.min='0';priceInput.step='0.01';priceInput.required=true;priceInput.placeholder='0.00';priceInput.value=price;priceInput.style.cssText='width:100%;box-sizing:border-box;min-height:44px;background:#fff;border:1px solid #94a3b8;border-radius:7px';priceWrap.append(priceInput);
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='×';remove.setAttribute('aria-label','Remove item');remove.title='Remove item';remove.style.cssText='flex:0 0 36px;min-width:36px;padding:8px 4px';remove.onclick=()=>{if(itemRows.children.length>1){row.remove();refreshItemTotal()}else{desc.value='';priceInput.value='';refreshItemTotal()}};
+    row.append(descWrap,priceWrap,remove);itemRows.append(row);
+    desc.addEventListener('input',refreshItemTotal);priceInput.addEventListener('input',refreshItemTotal);refreshItemTotal();
+  }
+  itemEditor.querySelector('#quote-add-item').onclick=()=>{addItemRow();itemRows.lastElementChild.querySelector('.qi-description').focus()};
+  addItemRow();
+  qform.addEventListener('submit',e=>{const items=currentItems();if(!items.length||items.some(i=>!i.description||i.price===''||!Number.isFinite(Number(i.price))||Number(i.price)<0)){e.preventDefault();e.stopImmediatePropagation();alert('Enter a description and valid price for every item.');return;}qitems.value=items.map(i=>i.description+' | '+Number(i.price).toFixed(2)).join('\n');},true);
+  qform.addEventListener('reset',()=>setTimeout(()=>{itemRows.replaceChildren();addItemRow();},0));
   const extras=document.createElement('div');extras.id='quoteextras';
   extras.innerHTML='<label>Customer email</label><input id="qemail" type="email" autocomplete="email"><label>Customer telephone</label><input id="qphone" type="tel"><label>Job address</label><textarea id="qaddress" rows="2"></textarea><label>Quotation expiry</label><input id="qexpiry" type="date"><label>Discount (£)</label><input id="qdiscount" type="number" min="0" step="0.01" value="0"><label>VAT rate (%)</label><input id="qvat" type="number" min="0" max="100" step="0.01" value="0"><label>Payment terms</label><textarea id="qpayment" rows="3" placeholder="e.g. 30% deposit on acceptance; balance on completion."></textarea><p class="muted">Enter each item as: Description | Price. No quantity required.</p>';
-  qform.insertBefore(extras,qform.querySelector('button[type="submit"]'));
+  qform.insertBefore(extras,qform.querySelector('button[type="submit"]')||qform.querySelector('button')||null);
   const qterms=$('#qterms');if(qterms)qterms.placeholder='Additional terms and conditions';
   function quoteTotal(items,discount,vatRate){const sub=items.reduce((a,x)=>a+Number(x.price||0)*Number(x.qty||1),0);const net=Math.max(0,sub-Math.max(0,discount));return Math.round(net*(1+vatRate/100)*100)/100;}
   const quoteBrand={apv:{name:'APV Carpentry',contact:'Vadim',phone:'07413 335554',logo:'apv-logo.jpg',color:[5,31,75]},mds:{name:'MDSynergy Handyman',contact:'Peter',phone:'07514 151901',logo:'mds-logo.png',color:[25,64,59]}};
